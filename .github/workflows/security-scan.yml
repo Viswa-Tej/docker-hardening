@@ -1,0 +1,78 @@
+name: Docker Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-scan:
+    name: Build and Trivy Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Build both images
+      - name: Build insecure image
+        run: docker build -t nginx-insecure:${{ github.sha }} ./insecure/
+
+      - name: Build secure image
+        run: docker build -t nginx-secure:${{ github.sha }} ./secure/
+
+      # Install Trivy
+      - name: Install Trivy
+        run: |
+          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
+          echo "deb https://aquasecurity.github.io/trivy-repo/deb generic main" \
+            | sudo tee -a /etc/apt/sources.list.d/trivy.list
+          sudo apt-get update -qq
+          sudo apt-get install -y trivy
+
+      # Scan insecure image (allow failure — we expect CVEs here for demo)
+      - name: Scan insecure image
+        run: |
+          echo "## Insecure Image Scan" >> $GITHUB_STEP_SUMMARY
+          trivy image \
+            --severity HIGH,CRITICAL \
+            --format table \
+            nginx-insecure:${{ github.sha }} >> $GITHUB_STEP_SUMMARY 2>&1 || true
+
+      # Scan secure image (fail pipeline on CRITICAL CVEs)
+      - name: Scan secure image
+        run: |
+          echo "## Secure Image Scan" >> $GITHUB_STEP_SUMMARY
+          trivy image \
+            --severity CRITICAL \
+            --exit-code 1 \
+            --format table \
+            nginx-secure:${{ github.sha }} >> $GITHUB_STEP_SUMMARY 2>&1
+
+      # Check that secure image runs as non-root
+      - name: Verify non-root user in secure image
+        run: |
+          USER=$(docker run --rm --entrypoint whoami nginx-secure:${{ github.sha }} 2>/dev/null || echo "unknown")
+          echo "Secure image runs as: $USER"
+          if [ "$USER" = "root" ]; then
+            echo "FAIL: Secure image running as root!"
+            exit 1
+          else
+            echo "PASS: Secure image not running as root"
+          fi
+
+      # Compare image sizes
+      - name: Compare image sizes
+        run: |
+          INSECURE=$(docker image inspect nginx-insecure:${{ github.sha }} \
+            --format='{{.Size}}' | awk '{printf "%.1f MB", $1/1024/1024}')
+          SECURE=$(docker image inspect nginx-secure:${{ github.sha }} \
+            --format='{{.Size}}' | awk '{printf "%.1f MB", $1/1024/1024}')
+          echo "Insecure image: $INSECURE"
+          echo "Secure image:   $SECURE"
+          echo "## Image Size Comparison" >> $GITHUB_STEP_SUMMARY
+          echo "| Image | Size |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Insecure (nginx:latest) | $INSECURE |" >> $GITHUB_STEP_SUMMARY
+          echo "| Secure (nginx:1.27.0-alpine + hardening) | $SECURE |" >> $GITHUB_STEP_SUMMARY

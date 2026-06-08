@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Hardened nginx</title>
+    <style>
+        body{font-family:Arial,sans-serif;max-width:600px;margin:60px auto;padding:20px}
+        .ok{background:#E1F5EE;color:#0F6E56;padding:3px 10px;border-radius:4px;font-size:13px}
+        ul{line-height:2}
+    </style>
+</head>
+<body>
+    <h1>Hardened nginx container</h1>
+    <p><span class="ok">Running as non-root appuser</span></p>
+    <ul>
+        <li>Non-root user (appuser UID=100)</li>
+        <li>Pinned version nginx:1.27.0-alpine</li>
+        <li>Read-only filesystem</li>
+        <li>All Linux capabilities dropped</li>
+        <li>Security headers enabled</li>
+        <li>Unprivileged port 8080</li>
+        <li>Server version hidden</li>
+    </ul>
+</body>
+</html>
